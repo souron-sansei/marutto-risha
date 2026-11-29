@@ -16,3 +16,5 @@ function U(id,s,cat,grp,title,qs){
 const FIG={};
 // セットで覚える情報を問題に付ける
 function S(o){for(const k in o){if(QMAP[k])QMAP[k].s=o[k];else console.warn('S: no question',k)}}
+// 問題の上書き修正（IDはそのまま）
+function FIX(o){for(const k in o){const q=QMAP[k];if(!q){console.warn('FIX: no question',k);continue}Object.assign(q,o[k])}}
