@@ -181,19 +181,22 @@ function vMockCfg(){
   let h=topbar('模擬テスト',"go('home')")+seg();
   h+=`<div class="card"><div class="muted">範囲</div><div class="pill" style="margin:6px 0 12px">`+['all',...CATS[s]].map(c=>`<button class="${MOCK.cat===c?'on':''}" onclick="MOCK.cat='${c}';render()">${c==='all'?'全範囲':c}</button>`).join('')+`</div>
    <div class="muted">問題数・制限時間</div><div class="pill" style="margin:6px 0 12px">`+[[10,10],[20,20],[30,30]].map(([n,m])=>`<button class="${MOCK.n===n?'on':''}" onclick="MOCK.n=${n};render()">${n}問・${m}分</button>`).join('')+`</div>
-   <p class="muted">本番と同じく、答え合わせは最後にまとめて行います。基本3：標準4：難関3 の割合で、図表問題を多めに出します。記述問題は出ません。</p>
+   <p class="muted">本番と同じく、答え合わせは最後にまとめて行います。基本3：標準4：難関3 の割合で、図表問題を多めに出します。最後に記述問題（10問につき1問）があり、テストのあとで模範解答と見比べて自分で採点します。</p>
    <button class="btn" onclick="runMock()">はじめる</button></div>`;
   return h;
 }
 function runMock(){
-  const pool=subjQ(ST.subj).filter(q=>q.t!=='k'&&(MOCK.cat==='all'||UMAP[q.u].cat===MOCK.cat));
-  const n=MOCK.n, want={1:Math.round(n*.3),2:Math.round(n*.4)};want[3]=n-want[1]-want[2];
+  const all=subjQ(ST.subj).filter(q=>MOCK.cat==='all'||UMAP[q.u].cat===MOCK.cat);
+  const ks=shuffle(all.filter(q=>q.t==='k')).sort((a,b)=>isMast(a.id)-isMast(b.id));
+  const nk=Math.min(ks.length,Math.max(1,Math.round(MOCK.n*0.1)));
+  const pool=all.filter(q=>q.t!=='k');
+  const n=MOCK.n-nk, want={1:Math.round(n*.3),2:Math.round(n*.4)};want[3]=n-want[1]-want[2];
   let ids=[];
   for(const lv of [1,2,3]){const p=pool.filter(q=>q.lv==lv);const f=shuffle(p.filter(q=>q.f)),o=shuffle(p.filter(q=>!q.f));
     const k=want[lv];const nf=Math.min(f.length,Math.ceil(k*.5));ids.push(...f.slice(0,nf),...o.slice(0,k-nf))}
   if(ids.length<n){const rest=shuffle(pool.filter(q=>!ids.includes(q)));ids.push(...rest.slice(0,n-ids.length))}
-  ids=shuffle(ids).map(q=>q.id);
-  startSession(ids,'模擬テスト',{mode:'mock',limit:n*60});
+  ids=shuffle(ids).map(q=>q.id);ids.push(...ks.slice(0,nk).map(q=>q.id));
+  startSession(ids,'模擬テスト',{mode:'mock',limit:n*60+nk*180});
 }
 
 function vQuiz(){
@@ -209,6 +212,7 @@ function vQuiz(){
       let cl='';const sel=q.t==='c'?S.ans===i:S.sel.includes(i);
       if(D&&!mock){const right=q.t==='c'?o===q.a:q.a.includes(o);if(right)cl='ok';else if(sel)cl='ng'}else if(sel)cl='sel';
       return `<button class="opt ${cl}" ${D?'disabled':''} onclick="choose(${i})"><span class="k">${K[i]}</span><span>${fmt(o)}</span></button>`}).join('')+'</div>';
+    if(q.t==='c'&&!D)h+=`<div class="muted" style="margin-top:6px">えらび直せます。決めたら「決定」をおしてね。</div><button class="btn" ${S.ans!=null?'':'disabled'} onclick="submitC()">決定</button>`;
     if(q.t==='m'&&!D)h+=`<button class="btn" ${S.sel.length?'':'disabled'} onclick="submitM()">決定（あてはまるものをすべて）</button>`;
   }else if(q.t==='i'||q.t==='n'){
     h+=`<div class="unitlbl"><input class="ans" id="ans" ${q.t==='n'?'inputmode="decimal"':''} autocomplete="off" autocapitalize="off" spellcheck="false" ${D?'disabled':''} value="${esc(S.txt||'')}" onkeydown="if(event.key==='Enter'&&!event.isComposing)submitI()" placeholder="${q.t==='n'?'数字で答える':'答えを入力'}">${q.unit?`<span>${esc(q.unit)}</span>`:''}</div>`;
@@ -216,10 +220,10 @@ function vQuiz(){
   }else if(q.t==='o'){
     h+=`<div class="seq">${S.seq.map((k,n)=>`<div class="it"><b>${n+1}</b>${fmt(q.a[k])}</div>`).join('')}</div>`;
     if(!D){h+='<div class="opts">'+p.opts.filter(k=>!S.seq.includes(k)).map(k=>`<button class="opt" onclick="seqAdd(${k})"><span>${fmt(q.a[k])}</span></button>`).join('')+'</div>';
-      h+=`<div class="row2"><button class="btn sub" onclick="SES.seq=[];render()">やり直す</button><button class="btn" ${S.seq.length===q.a.length?'':'disabled'} onclick="submitO()">決定</button></div>`}
+      h+=`<div class="row3"><button class="btn sub" onclick="SES.seq=[];render()">全部もどす</button><button class="btn sub" ${S.seq.length?'':'disabled'} onclick="SES.seq.pop();render()">1つもどす</button><button class="btn" ${S.seq.length===q.a.length?'':'disabled'} onclick="submitO()">決定</button></div>`}
   }else if(q.t==='k'){
     h+=`<textarea class="ans" id="ans" ${D?'disabled':''} placeholder="自分のことばで書いてみよう（書かずに考えるだけでもOK）">${esc(S.txt||'')}</textarea>`;
-    if(!D)h+=`<button class="btn" onclick="submitK()">模範解答を見る</button>`;
+    if(!D)h+=`<button class="btn" onclick="submitK()">${mock?'決定（採点はテストの最後）':'模範解答を見る'}</button>`;
   }
   if(D){
     if(mock){h+=`<button class="btn" onclick="nextQ()">${S.i+1>=S.ids.length?'答え合わせへ':'次へ'}</button>`}
@@ -239,15 +243,17 @@ function vQuiz(){
 }
 function quitQ(){if(SES&&SES.res.length){finish();return}go('home')}
 function choose(i){const S=SES,q=S.cur.q;if(S.done)return;
-  if(q.t==='c'){S.ans=i;judge(S.cur.opts[i]===q.a)}else{const k=S.sel.indexOf(i);k<0?S.sel.push(i):S.sel.splice(k,1);render()}}
+  if(q.t==='c'){S.ans=(S.ans===i?null:i)}else{const k=S.sel.indexOf(i);k<0?S.sel.push(i):S.sel.splice(k,1)}
+  const y=window.scrollY;render();window.scrollTo(0,y)}
+function submitC(){const S=SES,q=S.cur.q;if(S.ans==null){toast('答えをえらんでね');return}judge(S.cur.opts[S.ans]===q.a)}
 function submitM(){const S=SES,q=S.cur.q;const pick=S.sel.map(i=>S.cur.opts[i]);judge(pick.length===q.a.length&&pick.every(x=>q.a.includes(x)))}
 function submitI(){const S=SES,q=S.cur.q;const v=$('#ans').value.trim();if(!v){toast('答えを入力してね');return}S.txt=v;
   if(q.t==='n'){const x=parseFloat(v.normalize('NFKC').replace(/[^\d.\-\/]/g,''));let val=x;if(/\//.test(v)){const [a,b]=v.normalize('NFKC').split('/').map(parseFloat);val=a/b}
     judge(Math.abs(val-q.a)<=(q.tol!=null?q.tol:Math.max(1e-6,Math.abs(q.a)*0.005)))}
   else judge(q.a.split('|').some(a=>norm(a)===norm(v)))}
-function seqAdd(k){SES.seq.push(k);render()}
+function seqAdd(k){SES.seq.push(k);const y=window.scrollY;render();window.scrollTo(0,y)}
 function submitO(){const S=SES;judge(S.seq.every((k,i)=>k===i))}
-function submitK(){SES.txt=$('#ans').value;SES.done=true;SES.ok=null;render()}
+function submitK(){const S=SES;S.txt=$('#ans').value;if(S.mode==='mock'){S.res.push({id:S.cur.q.id,ok:null,txt:S.txt});S.done=true;render();return}S.done=true;S.ok=null;render()}
 function selfK(v){const S=SES;S.ok=v>=1;if(!S.isRetry){rec(S.cur.q.id,v>=1);S.res.push({id:S.cur.q.id,ok:v>=1,half:v===0.5})}if(v<1&&!S.again[S.cur.q.id])S.again[S.cur.q.id]=1;render()}
 function judge(ok){const S=SES;S.done=true;S.ok=ok;
   if(S.mode!=='mock'){const first=!(S.cur.q.id in S.again)||S.again[S.cur.q.id]===1&&false;
@@ -270,22 +276,32 @@ function nextQ(){
 }
 function finish(){
   clearInterval(TIMER);const S=SES;
-  if(S.mode==='mock'){S.res.forEach(r=>rec(r.id,r.ok))}
+  if(S.mode==='mock'){S.res.forEach(r=>{if(r.ok!=null)rec(r.id,r.ok)})}
   VIEW='result';render();window.scrollTo(0,0)
 }
 function vResult(){
-  const S=SES,r=S.res,ok=r.filter(x=>x.ok).length,n=r.length||1;
+  const S=SES,r=S.res,ok=r.filter(x=>x.ok).reduce((s,x)=>s+1,0)+r.filter(x=>x.half).length*0.5,n=r.length||1;
+  const pend=r.map((x,i)=>[x,i]).filter(([x])=>x.ok==null);
   const p=Math.round(ok/n*100);
   let h=topbar(esc(S.title)+' 結果');
-  h+=`<div class="card result" style="text-align:center"><div class="score">${p}<small>点</small></div><div class="muted">${r.length}問中 ${ok}問正解${S.limit?`（制限時間 ${S.limit/60}分）`:''}</div>
+  h+=`<div class="card result" style="text-align:center"><div class="score">${p}<small>点</small></div><div class="muted">${r.length}問中 ${ok}問正解${pend.length?`（記述${pend.length}問は採点待ち）`:''}${S.limit?`（制限時間 ${S.limit/60}分）`:''}</div>
    <div style="font-size:15px;margin-top:8px">${p>=90?'🌸 合格ライン突破！この調子。':p>=70?'👍 よくできています。まちがいを1回見直そう。':p>=50?'💪 あと一歩。下のまちがいを復習しよう。':'🌱 解説を読んでからもう一度やってみよう。'}</div></div>`;
+  if(pend.length||r.some(x=>QMAP[x.id].t==='k'&&S.mode==='mock')){
+    h+=`<div class="card"><b>記述問題の自己採点</b>${pend.length?'<p class="muted">模範解答と見比べて ○△× をつけると点数に入ります（△は0.5問分）。</p>':''}`+r.map((x,i)=>{const q=QMAP[x.id];if(q.t!=='k')return'';const txt=x.txt||'';
+      return `<div style="border-top:1px solid var(--line);padding-top:10px;margin-top:10px"><div class="qtext" style="font-size:15px">${fmt(q.q)}</div>
+      <div class="muted">あなたの答え</div><div style="white-space:pre-wrap;background:#fff;border-radius:8px;padding:8px;margin:4px 0 8px">${txt?esc(txt):'（書かなかった）'}</div>
+      <div class="muted">模範解答</div><div class="a" style="font-weight:700">${fmt(q.a)}</div>
+      <div class="kw">${q.kw.map(k=>`<span class="${k.split('|').some(y=>norm(txt).includes(norm(y)))?'hit':''}">${esc(k.split('|')[0])}</span>`).join('')}</div>
+      ${q.s?`<div class="set"><b>🔗 セットで覚える</b>${fmt(q.s)}</div>`:''}
+      ${x.ok==null?`<div class="row3"><button class="btn" style="background:var(--ok)" onclick="gradeK(${i},1)">○ 書けた</button><button class="btn" style="background:var(--warn)" onclick="gradeK(${i},0.5)">△ 一部</button><button class="btn" style="background:var(--ng)" onclick="gradeK(${i},0)">× まだ</button></div>`:`<div style="font-weight:800;margin-top:6px;color:${x.ok?'var(--ok)':x.half?'var(--warn)':'var(--ng)'}">${x.ok?'○ 書けた':x.half?'△ 一部':'× まだ'}</div>`}</div>`}).join('')+`</div>`;
+  }
   if(S.mode==='mock'){
     const cats={};r.forEach(x=>{const c=UMAP[QMAP[x.id].u].cat;cats[c]=cats[c]||[0,0];cats[c][1]++;if(x.ok)cats[c][0]++});
     const lv={};r.forEach(x=>{const l=QMAP[x.id].lv;lv[l]=lv[l]||[0,0];lv[l][1]++;if(x.ok)lv[l][0]++});
     h+=`<div class="card"><b>分野別</b>`+Object.keys(cats).map(c=>`<div class="fieldrow"><b>${c}</b><div class="bar"><i style="width:${cats[c][0]/cats[c][1]*100}%"></i></div><em>${cats[c][0]}/${cats[c][1]}</em></div>`).join('')+
       `<b>レベル別</b>`+[1,2,3].filter(l=>lv[l]).map(l=>`<div class="fieldrow"><b>${LVN[l]}</b><div class="bar"><i style="width:${lv[l][0]/lv[l][1]*100}%"></i></div><em>${lv[l][0]}/${lv[l][1]}</em></div>`).join('')+`</div>`;
   }
-  const wr=r.filter(x=>!x.ok);
+  const wr=r.filter(x=>x.ok===false);
   if(wr.length){h+=`<div class="card"><b>まちがえた問題（まちがいノートに入りました）</b><ol class="wlist">`+wr.map(x=>{const q=QMAP[x.id];
     const a=q.t==='c'?q.a:q.t==='m'?q.a.join('、'):q.t==='o'?q.a.join(' → '):q.t==='n'?q.a+(q.unit||''):q.t==='k'?q.a:q.a.split('|')[0];
     return `<li>${fmt(q.q.split('\n')[0].slice(0,60))}…<br><b style="color:var(--ok)">→ ${fmt(a)}</b></li>`}).join('')+`</ol>
@@ -339,3 +355,5 @@ let RST=0;function rst(){if(!RST){RST=1;$('#rst').textContent='本当に消す�
 // fixOk 用に直前の箱を覚える
 const _rec=rec;rec=function(id,ok){const r=ST.q[id];const pb=r?r.b:0;_rec(id,ok);ST.q[id].pb=pb;save()};
 load();render();
+
+function gradeK(i,v){const x=SES.res[i];if(!x||x.ok!=null)return;x.ok=v>=1;x.half=v===0.5;rec(x.id,v>=1);const y=window.scrollY;render();window.scrollTo(0,y)}
